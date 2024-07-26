@@ -15,6 +15,7 @@ import Link from "next/link";
 import { sidebarLinks } from "@/constants";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import Footer from "./Footer";
 
 const MobileNav = ({ user }: MobileNavProps) => {
   const pathName = usePathname();
@@ -41,7 +42,7 @@ const MobileNav = ({ user }: MobileNavProps) => {
               height={34}
               alt="Horizon Logo"
             ></Image>
-            <h1 className="text-26 font-ibm-plex-serif text-black-1">
+            <h1 className="text-26 font-ibm-plex-serif font-bold text-black-1">
               Horizon
             </h1>
           </Link>
@@ -84,7 +85,7 @@ const MobileNav = ({ user }: MobileNavProps) => {
                 USER
               </nav>
             </SheetClose>
-            FOOTER
+            <Footer user={user} type="mobile" />
           </div>
         </SheetContent>
       </Sheet>
