@@ -15,7 +15,7 @@ const RightSideBar = ({ user, transactions, banks }: RightSidebarProps) => {
             </span>
           </div>
           <div className="profile-details">
-            <h1>{user.name}</h1>
+            <h1 className="profile-name">{user.name}</h1>
             <p className="profile-email">{user.email}</p>
           </div>
         </div>

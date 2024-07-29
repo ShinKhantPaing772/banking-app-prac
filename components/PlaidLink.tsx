@@ -5,7 +5,6 @@ import {
   PlaidLinkOptions,
   usePlaidLink,
 } from "react-plaid-link";
-import { StyledString } from "next/dist/build/swc";
 import { useRouter } from "next/navigation";
 import {
   createLinkToken,
@@ -19,6 +18,7 @@ const PlaidLink = ({ user, variant }: PlaidLinkProps) => {
   useEffect(() => {
     const getLinkToken = async () => {
       const data = await createLinkToken(user);
+      console.log("Link token data:", data.linkToken); // Debugging line
       settoken(data?.linkToken);
     };
     getLinkToken();
@@ -43,11 +43,15 @@ const PlaidLink = ({ user, variant }: PlaidLinkProps) => {
 
   const { open, ready } = usePlaidLink(config);
 
+  useEffect(() => {
+    console.log("PlaidLink ready:", ready); // Debugging line
+  }, [ready]);
+
   return (
     <>
       {variant === "primary" ? (
         <Button
-          onClick={() => open}
+          onClick={() => open()}
           disabled={!ready}
           className="plaidlink-primary"
         >

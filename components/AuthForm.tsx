@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import React, { useState } from "react";
+
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -28,7 +29,6 @@ const AuthForm = ({ type }: { type: string }) => {
     defaultValues: {
       email: "",
       password: "",
-      firstName: "",
     },
   });
 
@@ -38,20 +38,19 @@ const AuthForm = ({ type }: { type: string }) => {
 
     //appwrite
     try {
-      const userData = {
-        firstName: values.firstName!,
-        lastName: values.lastName!,
-        address: values.address!,
-        city: values.city!,
-        state: values.state!,
-        postalCode: values.postalCode!,
-        dob: values.dob!,
-        ssn: values.ssn!,
-        email: values.email!,
-        password: values.password!,
-      };
-
       if (type === "sign-up") {
+        const userData = {
+          firstName: values.firstName!,
+          lastName: values.lastName!,
+          address: values.address!,
+          city: values.city!,
+          state: values.state!,
+          postalCode: values.postalCode!,
+          dob: values.dob!,
+          ssn: values.ssn!,
+          email: values.email,
+          password: values.password,
+        };
         const newUser = await signUp(userData);
         setUser(newUser);
       }
@@ -71,6 +70,7 @@ const AuthForm = ({ type }: { type: string }) => {
     console.log(values);
     setIsLoading(false);
   };
+
   return (
     <section className="auth-form">
       <header className="flex flex-col gap-5 md:gap-8">
