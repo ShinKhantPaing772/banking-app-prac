@@ -3,7 +3,7 @@ import React from "react";
 import Image from "next/image";
 import BankCard from "./BankCard";
 import { countTransactionCategories } from "@/lib/utils";
-import { Category } from "./category";
+import { Category } from "./Category";
 
 const RightSideBar = ({ user, transactions, banks }: RightSidebarProps) => {
   const categories: CategoryCount[] = countTransactionCategories(transactions);
