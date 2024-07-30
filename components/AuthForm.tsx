@@ -67,7 +67,6 @@ const AuthForm = ({ type }: { type: string }) => {
       setIsLoading(false);
     }
 
-    console.log(values);
     setIsLoading(false);
   };
 

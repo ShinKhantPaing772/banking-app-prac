@@ -8,11 +8,11 @@ const AnimatedCounter = ({ amount }: { amount: number }) => {
   return (
     <div className="w-full">
       <CountUp
-        decimals={0}
+        decimals={2}
         duration={2.75}
         end={amount}
         decimal="."
-        prefix="MMK"
+        prefix="USD"
       />
     </div>
   );
