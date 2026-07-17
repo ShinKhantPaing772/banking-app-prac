@@ -12,7 +12,6 @@ import {
   cn,
   formatAmount,
   formatDateTime,
-  getTransactionStatus,
   removeSpecialCharacters,
 } from "@/lib/utils";
 import { transactionCategoryStyles } from "@/constants";
@@ -44,9 +43,16 @@ const TransactionsTable = ({ transactions }: TransactionTableProps) => {
         </TableRow>
       </TableHeader>
       <TableBody>
+        {transactions.length === 0 && (
+          <TableRow>
+            <TableCell colSpan={6} className="py-8 text-center text-gray-600">
+              No transactions found.
+            </TableCell>
+          </TableRow>
+        )}
         {transactions.map((t: Transaction) => {
-          const status = getTransactionStatus(new Date(t.date));
-          const amount = formatAmount(t.amount);
+          const status = t.status || (t.pending ? "Processing" : "Success");
+          const amount = formatAmount(Math.abs(t.amount));
           const isDebit = t.type === "debit";
           const isCredit = t.type === "credit";
           return (
@@ -54,7 +60,7 @@ const TransactionsTable = ({ transactions }: TransactionTableProps) => {
               key={t.id}
               className={`${
                 isDebit || amount[0] === "-" ? "bg-[#FFFBFA]" : "bg-[#F6FEF9]"
-              } !over:bg-none !border-b-DEFAULT`}
+              } border-b`}
             >
               <TableCell className="max-w-[250px] pl-2 pr-10">
                 <div className="flex items-center gap-3">

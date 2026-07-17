@@ -1,236 +1,160 @@
 "use server";
 
-import {
-  ACHClass,
-  CountryCode,
-  TransferAuthorizationCreateRequest,
-  TransferCreateRequest,
-  TransferNetwork,
-  TransferType,
-} from "plaid";
+import { CountryCode } from "plaid";
+import { z } from "zod";
 
-import { parseStringify } from "../utils";
-
-import { getTransactionsByBankId } from "./transaction.actions";
-import { getBanks, getBank } from "./user.actions";
 import { plaidClient } from "../plaid";
+import {
+  getBankDocumentsForUser,
+  requireCurrentUser,
+  requireOwnedBank,
+  type InternalBank,
+} from "../server/repositories";
+import { parseStringify } from "../utils";
+import { getTransactionsByBankId } from "./transaction.actions";
 
-// Get multiple bank accounts
-export const getAccounts = async ({ userId }: getAccountsProps) => {
-  try {
-    // get banks from db
-    const banks = await getBanks({ userId });
+const bankIdSchema = z.string().min(1).max(64);
 
-    if (!banks) {
-      throw new Error("No banks found for the user.");
-    }
-
-    const accounts = await Promise.all(
-      banks?.map(async (bank: Bank) => {
-        // get each account info from plaid
-        const accountsResponse = await plaidClient.accountsGet({
-          access_token: bank.accessToken,
-        });
-        const accountData = accountsResponse.data.accounts[0];
-
-        // get institution info from plaid
-        const institution = await getInstitution({
-          institutionId: accountsResponse.data.item.institution_id!,
-        });
-
-        const account = {
-          id: accountData.account_id,
-          availableBalance: accountData.balances.available!,
-          currentBalance: accountData.balances.current!,
-          institutionId: institution.institution_id,
-          name: accountData.name,
-          officialName: accountData.official_name,
-          mask: accountData.mask!,
-          type: accountData.type as string,
-          subtype: accountData.subtype! as string,
-          appwriteItemId: bank.$id,
-          sharableId: bank.sharableId,
-        };
-
-        return account;
-      })
-    );
-
-    const totalBanks = accounts.length;
-    const totalCurrentBalance = accounts.reduce(
-      (total, account) => total + account.currentBalance,
-      0
-    );
-
-    return parseStringify({ data: accounts, totalBanks, totalCurrentBalance });
-  } catch (error) {
-    console.error("An error occurred while getting the accounts:", error);
-  }
+const getInstitution = async (institutionId: string) => {
+  const response = await plaidClient.institutionsGetById({
+    institution_id: institutionId,
+    country_codes: [CountryCode.Us],
+  });
+  return response.data.institution;
 };
 
-// Get one bank account
+const getPlaidAccount = async (bank: InternalBank) => {
+  const response = await plaidClient.accountsGet({
+    access_token: bank.accessToken,
+  });
+  const account = response.data.accounts.find(
+    (candidate) => candidate.account_id === bank.accountId
+  );
+
+  if (!account) throw new Error("Linked Plaid account no longer exists");
+  const institutionId = response.data.item.institution_id;
+  if (!institutionId) throw new Error("Plaid institution is unavailable");
+  const institution = await getInstitution(institutionId);
+
+  return {
+    id: account.account_id,
+    availableBalance: account.balances.available ?? account.balances.current ?? 0,
+    currentBalance: account.balances.current ?? 0,
+    institutionId: institution.institution_id,
+    name: account.name,
+    officialName: account.official_name ?? account.name,
+    mask: account.mask ?? "",
+    type: String(account.type),
+    subtype: String(account.subtype ?? "account"),
+    appwriteItemId: bank.$id,
+    sharableId: bank.sharableId,
+  } satisfies Account;
+};
+
+export const getAccounts = async () => {
+  const user = await requireCurrentUser();
+  const banks = await getBankDocumentsForUser(user.$id);
+
+  const settled = await Promise.allSettled(banks.map(getPlaidAccount));
+  const accounts = settled.flatMap((result) =>
+    result.status === "fulfilled" ? [result.value] : []
+  );
+  const totalCurrentBalance = accounts.reduce(
+    (total, account) => total + account.currentBalance,
+    0
+  );
+
+  return parseStringify({
+    data: accounts,
+    totalBanks: accounts.length,
+    totalCurrentBalance,
+    unavailableBanks: settled.length - accounts.length,
+  });
+};
+
 export const getAccount = async ({ appwriteItemId }: getAccountProps) => {
-  try {
-    // get bank from db
-    const bank = await getBank({ documentId: appwriteItemId });
+  const parsedId = bankIdSchema.parse(appwriteItemId);
+  const user = await requireCurrentUser();
+  const bank = await requireOwnedBank(parsedId, user.$id);
+  const account = await getPlaidAccount(bank);
+  const transferData = await getTransactionsByBankId({ bankId: bank.$id });
 
-    if (!bank) {
-      throw new Error("Bank not found.");
-    }
+  const transferTransactions: Transaction[] = transferData.documents.map(
+    (transferData) => ({
+      id: transferData.$id,
+      $id: transferData.$id,
+      name: transferData.name || "Transfer",
+      amount: Math.abs(Number(transferData.amount) || 0),
+      date: transferData.$createdAt,
+      paymentChannel: transferData.channel || "online",
+      category: transferData.category || "Transfer",
+      type: transferData.senderBankId === bank.$id ? "debit" : "credit",
+      pending:
+        transferData.status === "Processing" ||
+        transferData.status === "Submitted",
+      status: transferData.status || "Success",
+    })
+  );
 
-    // get account info from plaid
-    const accountsResponse = await plaidClient.accountsGet({
-      access_token: bank.accessToken,
-    });
-    const accountData = accountsResponse.data.accounts[0];
+  const plaidTransactions = await getTransactions({
+    accessToken: bank.accessToken,
+    accountId: bank.accountId,
+  });
+  const transactions = [...plaidTransactions, ...transferTransactions].sort(
+    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+  );
 
-    // get transfer transactions from appwrite
-    const transferTransactionsData = await getTransactionsByBankId({
-      bankId: bank.$id,
-    });
-
-    const transferTransactions = transferTransactionsData.documents.map(
-      (transferData: Transaction) => ({
-        id: transferData.$id,
-        name: transferData.name!,
-        amount: transferData.amount!,
-        date: transferData.$createdAt,
-        paymentChannel: transferData.channel,
-        category: transferData.category,
-        type: transferData.senderBankId === bank.$id ? "debit" : "credit",
-      })
-    );
-
-    // get institution info from plaid
-    const institution = await getInstitution({
-      institutionId: accountsResponse.data.item.institution_id!,
-    });
-
-    const transactions = await getTransactions({
-      accessToken: bank?.accessToken,
-    });
-
-    const account = {
-      id: accountData.account_id,
-      availableBalance: accountData.balances.available!,
-      currentBalance: accountData.balances.current!,
-      institutionId: institution.institution_id,
-      name: accountData.name,
-      officialName: accountData.official_name,
-      mask: accountData.mask!,
-      type: accountData.type as string,
-      subtype: accountData.subtype! as string,
-      appwriteItemId: bank.$id,
-    };
-
-    // sort transactions by date such that the most recent transaction is first
-
-    const allTransactions = [...transactions, ...transferTransactions].sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
-    );
-
-    return parseStringify({
-      data: account,
-      transactions: allTransactions,
-    });
-  } catch (error) {
-    console.error("An error occurred while getting the account:", error);
-  }
+  return parseStringify({ data: account, transactions });
 };
 
-// Get bank info
-export const getInstitution = async ({
-  institutionId,
-}: getInstitutionProps) => {
-  try {
-    const institutionResponse = await plaidClient.institutionsGetById({
-      institution_id: institutionId,
-      country_codes: ["US"] as CountryCode[],
-    });
-
-    const intitution = institutionResponse.data.institution;
-
-    return parseStringify(intitution);
-  } catch (error) {
-    console.error("An error occurred while getting the accounts:", error);
-  }
-};
-
-// Get transactions
-export const getTransactions = async ({
+const getTransactions = async ({
   accessToken,
+  accountId,
 }: getTransactionsProps) => {
+  let cursor: string | undefined;
   let hasMore = true;
-  let transactions: any = [];
+  const transactions = new Map<string, Transaction>();
 
   try {
-    // Iterate through each page of new transaction updates for item
     while (hasMore) {
       const response = await plaidClient.transactionsSync({
         access_token: accessToken,
+        ...(cursor ? { cursor } : {}),
+        count: 500,
       });
-
       const data = response.data;
 
-      transactions = response.data.added.map((transaction) => ({
-        id: transaction.transaction_id,
-        name: transaction.name,
-        paymentChannel: transaction.payment_channel,
-        type: transaction.payment_channel,
-        accountId: transaction.account_id,
-        amount: transaction.amount,
-        pending: transaction.pending,
-        category: transaction.category ? transaction.category[0] : "",
-        date: transaction.date,
-        image: transaction.logo_url,
-      }));
+      for (const transaction of [...data.added, ...data.modified]) {
+        if (transaction.account_id !== accountId) continue;
+        transactions.set(transaction.transaction_id, {
+          id: transaction.transaction_id,
+          name: transaction.merchant_name || transaction.name,
+          paymentChannel: transaction.payment_channel,
+          type: transaction.amount > 0 ? "debit" : "credit",
+          accountId: transaction.account_id,
+          amount: Math.abs(transaction.amount),
+          pending: transaction.pending,
+          status: transaction.pending ? "Processing" : "Success",
+          category: transaction.category?.[0] || "Other",
+          date: transaction.date,
+          image: transaction.logo_url || "",
+        });
+      }
 
+      for (const removed of data.removed) {
+        transactions.delete(removed.transaction_id);
+      }
+
+      cursor = data.next_cursor;
       hasMore = data.has_more;
     }
-
-    return parseStringify(transactions);
   } catch (error) {
-    console.error("An error occurred while getting the accounts:", error);
+    const errorCode = (
+      error as { response?: { data?: { error_code?: string } } }
+    ).response?.data?.error_code;
+    if (errorCode === "PRODUCT_NOT_READY") return [];
+    throw error;
   }
-};
 
-// Create Transfer
-export const createTransfer = async () => {
-  const transferAuthRequest: TransferAuthorizationCreateRequest = {
-    access_token: "access-sandbox-cddd20c1-5ba8-4193-89f9-3a0b91034c25",
-    account_id: "Zl8GWV1jqdTgjoKnxQn1HBxxVBanm5FxZpnQk",
-    funding_account_id: "442d857f-fe69-4de2-a550-0c19dc4af467",
-    type: "credit" as TransferType,
-    network: "ach" as TransferNetwork,
-    amount: "10.00",
-    ach_class: "ppd" as ACHClass,
-    user: {
-      legal_name: "Anne Charleston",
-    },
-  };
-  try {
-    const transferAuthResponse = await plaidClient.transferAuthorizationCreate(
-      transferAuthRequest
-    );
-    const authorizationId = transferAuthResponse.data.authorization.id;
-
-    const transferCreateRequest: TransferCreateRequest = {
-      access_token: "access-sandbox-cddd20c1-5ba8-4193-89f9-3a0b91034c25",
-      account_id: "Zl8GWV1jqdTgjoKnxQn1HBxxVBanm5FxZpnQk",
-      description: "payment",
-      authorization_id: authorizationId,
-    };
-
-    const responseCreateResponse = await plaidClient.transferCreate(
-      transferCreateRequest
-    );
-
-    const transfer = responseCreateResponse.data.transfer;
-    return parseStringify(transfer);
-  } catch (error) {
-    console.error(
-      "An error occurred while creating transfer authorization:",
-      error
-    );
-  }
+  return Array.from(transactions.values());
 };

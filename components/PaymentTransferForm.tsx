@@ -3,14 +3,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 
-import { createTransfer } from "@/lib/actions/dwolla.actions";
-import { createTransaction } from "@/lib/actions/transaction.actions";
-import { getBank, getBankByAccountId } from "@/lib/actions/user.actions";
-import { decryptId } from "@/lib/utils";
+import { sendTransfer } from "@/lib/actions/transfer.actions";
+import { transferDetailsSchema } from "@/lib/validation/transfer";
 
 import { BankDropdown } from "./BankDropDown";
 import { Button } from "./ui/button";
@@ -26,71 +24,53 @@ import {
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 
-const formSchema = z.object({
-  email: z.string().email("Invalid email address"),
-  name: z.string().min(4, "Transfer note is too short"),
-  amount: z.string().min(4, "Amount is too short"),
-  senderBank: z.string().min(4, "Please select a valid bank account"),
-  sharableId: z.string().min(8, "Please select a valid sharable Id"),
-});
+type TransferFormValues = z.infer<typeof transferDetailsSchema>;
 
 const PaymentTransferForm = ({ accounts }: PaymentTransferFormProps) => {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const requestId = useRef<string | null>(null);
 
-  const form = useForm<z.infer<typeof formSchema>>({
-    resolver: zodResolver(formSchema),
+  const form = useForm<TransferFormValues>({
+    resolver: zodResolver(transferDetailsSchema),
     defaultValues: {
-      name: "",
-      email: "",
+      note: "",
+      recipientEmail: "",
       amount: "",
-      senderBank: "",
+      senderBankId: accounts[0]?.appwriteItemId || "",
       sharableId: "",
     },
   });
 
-  const submit = async (data: z.infer<typeof formSchema>) => {
+  const submit = async (data: TransferFormValues) => {
     setIsLoading(true);
+    setSubmitError("");
+    requestId.current ||= crypto.randomUUID();
 
     try {
-      const receiverAccountId = decryptId(data.sharableId);
-      const receiverBank = await getBankByAccountId({
-        accountId: receiverAccountId,
-      });
-      const senderBank = await getBank({ documentId: data.senderBank });
-
-      const transferParams = {
-        sourceFundingSourceUrl: senderBank.fundingSourceUrl,
-        destinationFundingSourceUrl: receiverBank.fundingSourceUrl,
+      const result = await sendTransfer({
+        requestId: requestId.current,
+        senderBankId: data.senderBankId,
+        recipientEmail: data.recipientEmail,
+        sharableId: data.sharableId,
         amount: data.amount,
-      };
-      // create transfer
-      const transfer = await createTransfer(transferParams);
-
-      // create transfer transaction
-      if (transfer) {
-        const transaction = {
-          name: data.name,
-          amount: data.amount,
-          senderId: senderBank.userId.$id,
-          senderBankId: senderBank.$id,
-          receiverId: receiverBank.userId.$id,
-          receiverBankId: receiverBank.$id,
-          email: data.email,
-        };
-
-        const newTransaction = await createTransaction(transaction);
-
-        if (newTransaction) {
-          form.reset();
-          router.push("/");
-        }
+        note: data.note,
+      });
+      if (!result.success) {
+        setSubmitError(result.error);
+        return;
       }
-    } catch (error) {
-      console.error("Submitting create transfer request failed: ", error);
-    }
 
-    setIsLoading(false);
+      requestId.current = null;
+      form.reset();
+      router.push("/");
+      router.refresh();
+    } catch {
+      setSubmitError("Transfer could not be completed. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -98,7 +78,7 @@ const PaymentTransferForm = ({ accounts }: PaymentTransferFormProps) => {
       <form onSubmit={form.handleSubmit(submit)} className="flex flex-col">
         <FormField
           control={form.control}
-          name="senderBank"
+          name="senderBankId"
           render={() => (
             <FormItem className="border-t border-gray-200">
               <div className="payment-transfer_form-item pb-6 pt-5">
@@ -114,7 +94,12 @@ const PaymentTransferForm = ({ accounts }: PaymentTransferFormProps) => {
                   <FormControl>
                     <BankDropdown
                       accounts={accounts}
-                      setValue={form.setValue}
+                      onSelect={(value) =>
+                        form.setValue("senderBankId", value, {
+                          shouldDirty: true,
+                          shouldValidate: true,
+                        })
+                      }
                       otherStyles="!w-full"
                     />
                   </FormControl>
@@ -127,7 +112,7 @@ const PaymentTransferForm = ({ accounts }: PaymentTransferFormProps) => {
 
         <FormField
           control={form.control}
-          name="name"
+          name="note"
           render={({ field }) => (
             <FormItem className="border-t border-gray-200">
               <div className="payment-transfer_form-item pb-6 pt-5">
@@ -166,7 +151,7 @@ const PaymentTransferForm = ({ accounts }: PaymentTransferFormProps) => {
 
         <FormField
           control={form.control}
-          name="email"
+          name="recipientEmail"
           render={({ field }) => (
             <FormItem className="border-t border-gray-200">
               <div className="payment-transfer_form-item py-5">
@@ -178,6 +163,8 @@ const PaymentTransferForm = ({ accounts }: PaymentTransferFormProps) => {
                     <Input
                       placeholder="ex: johndoe@gmail.com"
                       className="input-class"
+                      type="email"
+                      autoComplete="email"
                       {...field}
                     />
                   </FormControl>
@@ -195,12 +182,12 @@ const PaymentTransferForm = ({ accounts }: PaymentTransferFormProps) => {
             <FormItem className="border-t border-gray-200">
               <div className="payment-transfer_form-item pb-5 pt-6">
                 <FormLabel className="text-14 w-full max-w-[280px] font-medium text-gray-700">
-                  Receiver&apos;s Plaid Sharable Id
+                  Receiver&apos;s Share ID
                 </FormLabel>
                 <div className="flex w-full flex-col">
                   <FormControl>
                     <Input
-                      placeholder="Enter the public account number"
+                      placeholder="Enter the recipient's share ID"
                       className="input-class"
                       {...field}
                     />
@@ -226,6 +213,11 @@ const PaymentTransferForm = ({ accounts }: PaymentTransferFormProps) => {
                     <Input
                       placeholder="ex: 5.00"
                       className="input-class"
+                      type="number"
+                      min="0.01"
+                      max="10000"
+                      step="0.01"
+                      inputMode="decimal"
                       {...field}
                     />
                   </FormControl>
@@ -237,7 +229,16 @@ const PaymentTransferForm = ({ accounts }: PaymentTransferFormProps) => {
         />
 
         <div className="payment-transfer_btn-box">
-          <Button type="submit" className="payment-transfer_btn">
+          {submitError && (
+            <p role="alert" className="text-14 text-red-600">
+              {submitError}
+            </p>
+          )}
+          <Button
+            type="submit"
+            className="payment-transfer_btn"
+            disabled={isLoading}
+          >
             {isLoading ? (
               <>
                 <Loader2 size={20} className="animate-spin" /> &nbsp; Sending...

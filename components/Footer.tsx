@@ -7,7 +7,10 @@ const Footer = ({ user, type = "desktop" }: FooterProps) => {
   const router = useRouter();
   const handleLogOut = async () => {
     const loggedOut = await logoutAccount();
-    if (loggedOut) router.push("/sign-in");
+    if (loggedOut) {
+      router.replace("/sign-in");
+      router.refresh();
+    }
   };
 
   return (
@@ -25,9 +28,14 @@ const Footer = ({ user, type = "desktop" }: FooterProps) => {
           {user.email}
         </p>
       </div>
-      <div className="footer_image" onClick={handleLogOut}>
+      <button
+        type="button"
+        className="footer_image"
+        onClick={handleLogOut}
+        aria-label="Sign out"
+      >
         <Image src="/icons/logout.svg" fill alt="logout" />
-      </div>
+      </button>
     </footer>
   );
 };

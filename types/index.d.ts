@@ -1,8 +1,10 @@
 /* eslint-disable no-unused-vars */
 
 declare type SearchParamProps = {
-  params: { [key: string]: string };
-  searchParams: { [key: string]: string | string[] | undefined };
+  params: Promise<{ [key: string]: string }>;
+  searchParams: Promise<{
+    [key: string]: string | string[] | undefined;
+  }>;
 };
 
 // ========================================
@@ -29,17 +31,8 @@ declare type User = {
   $id: string;
   email: string;
   userId: string;
-  dwollaCustomerUrl: string;
-  dwollaCustomerId: string;
   firstName: string;
   lastName: string;
-  name: string;
-  address: string;
-  city: string;
-  state: string;
-  postalCode: string;
-  dob: string;
-  ssn: string;
 };
 
 declare type NewUserParams = {
@@ -65,30 +58,31 @@ declare type Account = {
 
 declare type Transaction = {
   id: string;
-  $id: string;
+  $id?: string;
   name: string;
   paymentChannel: string;
-  type: string;
-  accountId: string;
+  type: "debit" | "credit";
+  accountId?: string;
   amount: number;
   pending: boolean;
   category: string;
   date: string;
-  image: string;
-  type: string;
-  $createdAt: string;
-  channel: string;
-  senderBankId: string;
-  receiverBankId: string;
+  image?: string;
+  $createdAt?: string;
+  channel?: string;
+  senderBankId?: string;
+  receiverBankId?: string;
+  status?: "Processing" | "Submitted" | "Success" | "Failed";
+  requestId?: string;
+  transferUrl?: string;
 };
-
 declare type Bank = {
   $id: string;
   accountId: string;
   bankId: string;
   accessToken: string;
   fundingSourceUrl: string;
-  userId: string;
+  userId: string | User;
   sharableId: string;
 };
 
@@ -116,6 +110,18 @@ declare type TransferParams = {
   sourceFundingSourceUrl: string;
   destinationFundingSourceUrl: string;
   amount: string;
+  idempotencyKey: string;
+};
+
+declare type TransferStatus = "Processing" | "Submitted" | "Success" | "Failed";
+
+declare type SendTransferInput = {
+  requestId: string;
+  senderBankId: string;
+  recipientEmail: string;
+  sharableId: string;
+  amount: string;
+  note?: string;
 };
 
 declare type AddFundingSourceParams = {
@@ -174,9 +180,7 @@ declare interface PaginationProps {
 }
 
 declare interface PlaidLinkProps {
-  user: User;
   variant?: "primary" | "ghost";
-  dwollaCustomerId?: string;
 }
 
 // declare type User = sdk.Models.Document & {
@@ -194,7 +198,7 @@ declare interface AuthFormProps {
 
 declare interface BankDropdownProps {
   accounts: Account[];
-  setValue?: UseFormSetValue<any>;
+  onSelect?: (id: string) => void;
   otherStyles?: string;
 }
 
@@ -217,7 +221,7 @@ declare interface FooterProps {
 declare interface RightSidebarProps {
   user: User;
   transactions: Transaction[];
-  banks: Bank[] & Account[];
+  banks: Account[];
 }
 
 declare interface SiderbarProps {
@@ -226,8 +230,8 @@ declare interface SiderbarProps {
 
 declare interface RecentTransactionsProps {
   accounts: Account[];
-  transactions: Transaction[];
-  appwriteItemId: string;
+  transactions?: Transaction[];
+  appwriteItemId?: string;
   page: number;
 }
 
@@ -271,6 +275,7 @@ declare interface getInstitutionProps {
 
 declare interface getTransactionsProps {
   accessToken: string;
+  accountId: string;
 }
 
 declare interface CreateFundingSourceOptions {
@@ -281,6 +286,7 @@ declare interface CreateFundingSourceOptions {
 }
 
 declare interface CreateTransactionProps {
+  requestId: string;
   name: string;
   amount: string;
   senderId: string;
@@ -288,6 +294,7 @@ declare interface CreateTransactionProps {
   receiverId: string;
   receiverBankId: string;
   email: string;
+  status: TransferStatus;
 }
 
 declare interface getTransactionsByBankIdProps {
@@ -297,34 +304,4 @@ declare interface getTransactionsByBankIdProps {
 declare interface signInProps {
   email: string;
   password: string;
-}
-
-declare interface getUserInfoProps {
-  userId: string;
-}
-
-declare interface exchangePublicTokenProps {
-  publicToken: string;
-  user: User;
-}
-
-declare interface createBankAccountProps {
-  accessToken: string;
-  userId: string;
-  accountId: string;
-  bankId: string;
-  fundingSourceUrl: string;
-  sharableId: string;
-}
-
-declare interface getBanksProps {
-  userId: string;
-}
-
-declare interface getBankProps {
-  documentId: string;
-}
-
-declare interface getBankByAccountIdProps {
-  accountId: string;
 }

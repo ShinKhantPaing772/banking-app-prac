@@ -6,19 +6,23 @@ import { getAccount, getAccounts } from "@/lib/actions/bank.actions";
 import { getLoggedInUser } from "@/lib/actions/user.actions";
 import React from "react";
 
-const Home = async ({ searchParams: { id, page } }: SearchParamProps) => {
-  const currentPage = Number(page as string) || 1;
+const Home = async ({ searchParams }: SearchParamProps) => {
+  const { id, page } = await searchParams;
+  const parsedPage = typeof page === "string" ? Number(page) : 1;
+  const currentPage =
+    Number.isSafeInteger(parsedPage) && parsedPage > 0 ? parsedPage : 1;
   const loggedIn = await getLoggedInUser();
-
-  const accounts = await getAccounts({ userId: loggedIn.$id });
-
-  if (!accounts) return;
-
-  const accountsData = accounts?.data;
-
-  const appwriteItemId = (id as string) || accountsData[0]?.appwriteItemId;
-
-  const account = await getAccount({ appwriteItemId });
+  if (!loggedIn) return null;
+  const accounts = await getAccounts();
+  const accountsData = accounts.data;
+  const requestedId = typeof id === "string" ? id : undefined;
+  const selectedAccount =
+    accountsData.find((account: Account) => account.appwriteItemId === requestedId) ||
+    accountsData[0];
+  const appwriteItemId = selectedAccount?.appwriteItemId;
+  const account = appwriteItemId
+    ? await getAccount({ appwriteItemId })
+    : null;
 
   return (
     <section className="home">
@@ -32,21 +36,21 @@ const Home = async ({ searchParams: { id, page } }: SearchParamProps) => {
           />
           <TotalBalanceBox
             accounts={accountsData}
-            totalBanks={accounts?.totalBanks}
-            totalCurrentBalance={accounts?.totalCurrentBalance}
+            totalBanks={accounts.totalBanks}
+            totalCurrentBalance={accounts.totalCurrentBalance}
           />
         </header>
         <RecentTransactions
           accounts={accountsData}
-          transactions={account?.transactions}
+          transactions={account?.transactions || []}
           appwriteItemId={appwriteItemId}
           page={currentPage}
         />
       </div>
       <RightSideBar
         user={loggedIn}
-        transactions={account?.transactions}
-        banks={accountsData?.slice(0, 2)}
+        transactions={account?.transactions || []}
+        banks={accountsData.slice(0, 2)}
       />
     </section>
   );

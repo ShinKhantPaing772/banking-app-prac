@@ -16,39 +16,45 @@ import { formUrlQuery, formatAmount } from "@/lib/utils";
 
 export const BankDropdown = ({
   accounts = [],
-  setValue,
+  onSelect,
   otherStyles,
 }: BankDropdownProps) => {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const [selected, setSeclected] = useState(accounts[0]);
+  const [selected, setSelected] = useState(accounts[0]);
+
+  if (!selected) {
+    return <p className="text-14 text-gray-600">Connect a bank to continue.</p>;
+  }
 
   const handleBankChange = (id: string) => {
-    const account = accounts.find((account) => account.appwriteItemId === id)!;
+    const account = accounts.find((account) => account.appwriteItemId === id);
+    if (!account) return;
 
-    setSeclected(account);
-    const newUrl = formUrlQuery({
-      params: searchParams.toString(),
-      key: "id",
-      value: id,
-    });
-    router.push(newUrl, { scroll: false });
+    setSelected(account);
 
-    if (setValue) {
-      setValue("senderBank", id);
+    if (onSelect) {
+      onSelect(id);
+    } else {
+      const newUrl = formUrlQuery({
+        params: searchParams.toString(),
+        key: "id",
+        value: id,
+      });
+      router.push(newUrl, { scroll: false });
     }
   };
 
   return (
     <Select
-      defaultValue={selected.id}
+      value={selected.appwriteItemId}
       onValueChange={(value) => handleBankChange(value)}
     >
       <SelectTrigger
         className={`flex w-full gap-3 md:w-[300px] ${otherStyles} white`}
       >
         <Image
-          src="icons/credit-card.svg"
+          src="/icons/credit-card.svg"
           width={20}
           height={20}
           alt="account"

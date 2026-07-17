@@ -10,16 +10,17 @@ import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
 import CustomField from "./CustomField";
-import { authFormSchema } from "@/lib/utils";
+import { authFormSchema } from "@/lib/validation/auth";
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { signUp, signIn } from "@/lib/actions/user.actions";
 import PlaidLink from "./PlaidLink";
 
-const AuthForm = ({ type }: { type: string }) => {
+const AuthForm = ({ type }: AuthFormProps) => {
   const router = useRouter();
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   const formSchema = authFormSchema(type);
 
@@ -35,6 +36,7 @@ const AuthForm = ({ type }: { type: string }) => {
   // 2. Define a submit handler.
   const onSubmit = async (values: z.infer<typeof formSchema>) => {
     setIsLoading(true);
+    setSubmitError("");
 
     //appwrite
     try {
@@ -51,23 +53,30 @@ const AuthForm = ({ type }: { type: string }) => {
           email: values.email,
           password: values.password,
         };
-        const newUser = await signUp(userData);
-        setUser(newUser);
+        const result = await signUp(userData);
+        if (!result.success) {
+          setSubmitError(result.error);
+          return;
+        }
+        setUser(result.user);
       }
       if (type === "sign-in") {
-        const response = await signIn({
+        const result = await signIn({
           email: values.email,
           password: values.password,
         });
-        if (response) router.push("/");
+        if (!result.success) {
+          setSubmitError(result.error);
+          return;
+        }
+        router.push("/");
+        router.refresh();
       }
-    } catch (error) {
-      console.log(error);
+    } catch {
+      setSubmitError("Something went wrong. Please try again.");
     } finally {
       setIsLoading(false);
     }
-
-    setIsLoading(false);
   };
 
   return (
@@ -87,17 +96,17 @@ const AuthForm = ({ type }: { type: string }) => {
         <div className="flex flex-col gap-1 md:gap-3">
           <h1 className="text-24 lg:text-36 font-semibold text-gray-900">
             {user ? "Link Account" : type === "sign-in" ? "Sign In" : "Sign Up"}
-            <p className="text-16 font-normal text-gray-600">
-              {user
-                ? "Link your account to get started"
-                : "Please enter your details"}
-            </p>
           </h1>
+          <p className="text-16 font-normal text-gray-600">
+            {user
+              ? "Link your account to get started"
+              : "Please enter your details"}
+          </p>
         </div>
       </header>
       {user ? (
         <div className="flex flex-col gap-4">
-          <PlaidLink user={user} variant="primary" />
+          <PlaidLink variant="primary" />
         </div>
       ) : (
         <>
@@ -174,7 +183,12 @@ const AuthForm = ({ type }: { type: string }) => {
                 placeholder="Enter your password"
               />
               <div className="flex flex-col gap-4">
-                <Button type="submit" className="form-btn">
+                {submitError && (
+                  <p role="alert" className="text-14 text-red-600">
+                    {submitError}
+                  </p>
+                )}
+                <Button type="submit" className="form-btn" disabled={isLoading}>
                   {isLoading ? (
                     <>
                       <Loader2 size={20} className="animate-spin" /> &nbsp;

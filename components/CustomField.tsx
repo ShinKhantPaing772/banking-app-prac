@@ -2,9 +2,8 @@ import React from "react";
 import { FormControl, FormField, FormLabel, FormMessage } from "./ui/form";
 import { Input } from "./ui/input";
 import { z } from "zod";
-import { authFormSchema } from "@/lib/utils";
+import { authFormSchema } from "@/lib/validation/auth";
 import { Control, FieldPath } from "react-hook-form";
-import { lookup } from "dns";
 
 const formSchema = authFormSchema("sign-up");
 
@@ -35,7 +34,16 @@ const CustomField = ({
                   id={name}
                   placeholder={placeholder}
                   className="input-class"
-                  type={name === "password" ? "password" : "text"}
+                  type={
+                    name === "password" || name === "ssn"
+                      ? "password"
+                      : name === "email"
+                        ? "email"
+                        : name === "dob"
+                          ? "date"
+                          : "text"
+                  }
+                  autoComplete={name === "ssn" ? "off" : undefined}
                   {...field}
                 />
               </FormControl>

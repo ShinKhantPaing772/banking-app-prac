@@ -14,8 +14,9 @@ const RecentTransactions = ({
 }: RecentTransactionsProps) => {
   const rowsPerPage = 5;
   const totalPages = Math.ceil(transactions.length / rowsPerPage);
+  const safePage = Math.min(Math.max(page, 1), Math.max(totalPages, 1));
 
-  const indexOfLastTransaction = page * rowsPerPage;
+  const indexOfLastTransaction = safePage * rowsPerPage;
   const indexOfFirstTransaction = indexOfLastTransaction - rowsPerPage;
 
   const currentTransactions = transactions.slice(
@@ -23,10 +24,21 @@ const RecentTransactions = ({
     indexOfLastTransaction
   );
 
+  if (!appwriteItemId || accounts.length === 0) {
+    return (
+      <section className="recent-transactions">
+        <h2 className="recent-transactions-label">Recent Transactions</h2>
+        <p className="rounded-xl border border-gray-200 p-6 text-gray-600">
+          Connect a bank account to see balances and transactions.
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section className="recent-transactions">
       <header className="flex items-center justify-between">
-        <h2 className="recent-transactions-label">Recent Transactons</h2>
+        <h2 className="recent-transactions-label">Recent Transactions</h2>
         <Link
           href={`/transaction-history/?id=${appwriteItemId}`}
           className="view-all-btn"
@@ -61,7 +73,7 @@ const RecentTransactions = ({
 
             {totalPages > 1 && (
               <div className="my-4 w-full">
-                <Pagination totalPages={totalPages} page={page} />
+                <Pagination totalPages={totalPages} page={safePage} />
               </div>
             )}
           </TabsContent>

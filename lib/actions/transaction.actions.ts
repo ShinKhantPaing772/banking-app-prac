@@ -1,63 +1,73 @@
-"use server";
+import "server-only";
+
+import { ID, Query } from "node-appwrite";
 
 import { createAdminClient } from "../server/appwrite";
-import { parseStringify } from "../utils";
-import { ID, Query } from "node-appwrite";
 
 const {
   APPWRITE_DATABASE_ID: DATABASE_ID,
   APPWRITE_TRANSACTION_COLLECTION_ID: TRANSACTION_COLLECTION_ID,
 } = process.env;
 
+const config = () => {
+  if (!DATABASE_ID || !TRANSACTION_COLLECTION_ID) {
+    throw new Error("Appwrite transaction collection is not configured");
+  }
+  return { databaseId: DATABASE_ID, collectionId: TRANSACTION_COLLECTION_ID };
+};
+
 export const createTransaction = async (
   transaction: CreateTransactionProps
 ) => {
-  try {
-    const { database } = await createAdminClient();
-    const newTransaction = await database.createDocument(
-      DATABASE_ID!,
-      TRANSACTION_COLLECTION_ID!,
-      ID.unique(),
-      {
-        channel: "online",
-        category: "Transfer",
-        ...transaction,
-      }
-    );
+  const { database } = await createAdminClient();
+  const { databaseId, collectionId } = config();
+  return database.createDocument(databaseId, collectionId, ID.unique(), {
+    channel: "online",
+    category: "Transfer",
+    ...transaction,
+  });
+};
 
-    return parseStringify(newTransaction);
-  } catch (error) {
-    console.log(error);
-  }
+export const updateTransaction = async (
+  documentId: string,
+  data: { status: TransferStatus; transferUrl?: string }
+) => {
+  const { database } = await createAdminClient();
+  const { databaseId, collectionId } = config();
+  return database.updateDocument(databaseId, collectionId, documentId, data);
+};
+
+export const getTransactionByRequestId = async (requestId: string) => {
+  const { database } = await createAdminClient();
+  const { databaseId, collectionId } = config();
+  const result = await database.listDocuments(databaseId, collectionId, [
+    Query.equal("requestId", [requestId]),
+    Query.limit(1),
+  ]);
+  return result.documents[0] ?? null;
 };
 
 export const getTransactionsByBankId = async ({
   bankId,
 }: getTransactionsByBankIdProps) => {
-  try {
-    const { database } = await createAdminClient();
-    const senderTransactions = await database.listDocuments(
-      DATABASE_ID!,
-      TRANSACTION_COLLECTION_ID!,
-      [Query.equal("senderBankId", [bankId])]
-    );
+  const { database } = await createAdminClient();
+  const { databaseId, collectionId } = config();
+  const [senderTransactions, receiverTransactions] = await Promise.all([
+    database.listDocuments(databaseId, collectionId, [
+      Query.equal("senderBankId", [bankId]),
+      Query.limit(100),
+    ]),
+    database.listDocuments(databaseId, collectionId, [
+      Query.equal("receiverBankId", [bankId]),
+      Query.limit(100),
+    ]),
+  ]);
 
-    const receiverTransactions = await database.listDocuments(
-      DATABASE_ID!,
-      TRANSACTION_COLLECTION_ID!,
-      [Query.equal("receiverBankId", [bankId])]
-    );
-
-    const transactions = {
-      total: senderTransactions.total + receiverTransactions.total,
-      documents: [
-        ...senderTransactions.documents,
-        ...receiverTransactions.documents,
-      ],
-    };
-
-    return parseStringify(transactions);
-  } catch (error) {
-    console.log(error);
-  }
+  return {
+    total: senderTransactions.total + receiverTransactions.total,
+    documents: [
+      ...senderTransactions.documents,
+      ...receiverTransactions.documents,
+    ],
+  };
 };

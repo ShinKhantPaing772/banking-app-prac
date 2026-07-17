@@ -1,3 +1,5 @@
+"use client";
+
 import React, { useCallback, useEffect, useState } from "react";
 import { Button } from "./ui/button";
 import {
@@ -12,29 +14,40 @@ import {
 } from "@/lib/actions/user.actions";
 import Image from "next/image";
 
-const PlaidLink = ({ user, variant }: PlaidLinkProps) => {
+const PlaidLink = ({ variant }: PlaidLinkProps) => {
   const router = useRouter();
-  const [token, settoken] = useState("");
+  const [token, setToken] = useState("");
+  const [error, setError] = useState("");
+  const [isConnecting, setIsConnecting] = useState(false);
 
   useEffect(() => {
     const getLinkToken = async () => {
-      const data = await createLinkToken(user);
-      console.log("Link token data:", data.linkToken); // Debugging line
-      settoken(data?.linkToken);
+      const result = await createLinkToken();
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
+      setToken(result.linkToken);
     };
     getLinkToken();
-  }, [user]);
+  }, []);
 
   const onSuccess = useCallback<PlaidLinkOnSuccess>(
     async (public_token: string) => {
-      await exchangePublicToken({
-        publicToken: public_token,
-        user,
-      });
+      setIsConnecting(true);
+      setError("");
+      const result = await exchangePublicToken(public_token);
+      setIsConnecting(false);
+
+      if (!result.success) {
+        setError(result.error);
+        return;
+      }
 
       router.push("/");
+      router.refresh();
     },
-    [user]
+    [router]
   );
 
   const config: PlaidLinkOptions = {
@@ -44,25 +57,22 @@ const PlaidLink = ({ user, variant }: PlaidLinkProps) => {
 
   const { open, ready } = usePlaidLink(config);
 
-  useEffect(() => {
-    console.log("PlaidLink ready:", ready); // Debugging line
-  }, [ready]);
-
   return (
-    <>
+    <div className="flex flex-col gap-2">
       {variant === "primary" ? (
         <Button
           onClick={() => open()}
-          disabled={!ready}
+          disabled={!ready || isConnecting}
           className="plaidlink-primary"
         >
-          Connect Bank
+          {isConnecting ? "Connecting..." : "Connect Bank"}
         </Button>
       ) : variant === "ghost" ? (
         <Button
           variant="ghost"
           className="plaidlink-ghost"
           onClick={() => open()}
+          disabled={!ready || isConnecting}
         >
           <Image
             src="/icons/connect-bank.svg"
@@ -70,12 +80,16 @@ const PlaidLink = ({ user, variant }: PlaidLinkProps) => {
             width={24}
             height={24}
           />
-          <p className="hiddenl text-[16px] font-semibold text-black-2 xl:block">
+          <p className="hidden text-[16px] font-semibold text-black-2 xl:block">
             Connect Bank
           </p>
         </Button>
       ) : (
-        <Button className="plaidlink-default" onClick={() => open()}>
+        <Button
+          className="plaidlink-default"
+          onClick={() => open()}
+          disabled={!ready || isConnecting}
+        >
           <Image
             src="/icons/connect-bank.svg"
             alt="Connect Bank"
@@ -85,7 +99,12 @@ const PlaidLink = ({ user, variant }: PlaidLinkProps) => {
           <p className="text-[16px] font-semibold text-black-2">Connect Bank</p>
         </Button>
       )}
-    </>
+      {error && (
+        <p role="alert" className="text-12 max-w-56 text-red-600">
+          {error}
+        </p>
+      )}
+    </div>
   );
 };
 

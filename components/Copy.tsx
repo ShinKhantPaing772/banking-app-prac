@@ -5,19 +5,25 @@ import { Button } from "./ui/button";
 
 const Copy = ({ title }: { title: string }) => {
   const [hasCopied, setHasCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(title);
-    setHasCopied(true);
+  const copyToClipboard = async () => {
+    try {
+      await navigator.clipboard.writeText(title);
+      setCopyError(false);
+      setHasCopied(true);
 
-    setTimeout(() => {
-      setHasCopied(false);
-    }, 2000);
+      setTimeout(() => {
+        setHasCopied(false);
+      }, 2000);
+    } catch {
+      setCopyError(true);
+    }
   };
 
   return (
     <Button
-      data-state="closed"
+      data-state={hasCopied ? "copied" : "closed"}
       className="mt-3 flex max-w-[320px] gap-4"
       variant="secondary"
       onClick={copyToClipboard}
@@ -34,9 +40,9 @@ const Copy = ({ title }: { title: string }) => {
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
           className="mr-2 size-4"
         >
           <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
@@ -50,14 +56,17 @@ const Copy = ({ title }: { title: string }) => {
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
           className="mr-2 size-4"
         >
           <polyline points="20 6 9 17 4 12"></polyline>
         </svg>
       )}
+      <span className="sr-only" aria-live="polite">
+        {copyError ? "Copy failed" : hasCopied ? "Copied" : "Copy share ID"}
+      </span>
     </Button>
   );
 };

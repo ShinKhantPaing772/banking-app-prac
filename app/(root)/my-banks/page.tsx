@@ -7,7 +7,8 @@ import React from "react";
 const MyBanks = async () => {
   const loggedIn = await getLoggedInUser();
 
-  const accounts = await getAccounts({ userId: loggedIn.$id });
+  if (!loggedIn) return null;
+  const accounts = await getAccounts();
   return (
     <section className="flex">
       <div className="my-banks">
@@ -19,14 +20,19 @@ const MyBanks = async () => {
           <h2 className="header-2">Your Cards</h2>
         </div>
         <div className="flex flex-wrap gap-6">
-          {accounts &&
+          {accounts.data.length > 0 ? (
             accounts.data.map((a: Account) => (
               <BankCard
-                key={accounts.id}
+                key={a.id}
                 account={a}
-                userName={loggedIn?.firstName}
+                userName={loggedIn.firstName}
               />
-            ))}
+            ))
+          ) : (
+            <p className="rounded-xl border border-gray-200 p-6 text-gray-600">
+              No connected bank accounts yet.
+            </p>
+          )}
         </div>
       </div>
     </section>

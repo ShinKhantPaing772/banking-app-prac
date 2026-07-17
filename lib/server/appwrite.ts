@@ -1,14 +1,21 @@
-// src/lib/server/appwrite.js
-"use server";
+import "server-only";
+
 import { Client, Account, Databases, Users } from "node-appwrite";
 import { cookies } from "next/headers";
 
+const requiredEnv = (name: string) => {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+};
+
 export async function createSessionClient() {
   const client = new Client()
-    .setEndpoint(process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT!)
-    .setProject(process.env.NEXT_PUBLIC_APPWRITE_PROJECT!);
+    .setEndpoint(requiredEnv("NEXT_PUBLIC_APPWRITE_ENDPOINT"))
+    .setProject(requiredEnv("NEXT_PUBLIC_APPWRITE_PROJECT"));
 
-  const session = cookies().get("appwrite-session");
+  const cookieStore = await cookies();
+  const session = cookieStore.get("appwrite-session");
   if (!session || !session.value) {
     throw new Error("No session");
   }
@@ -24,9 +31,9 @@ export async function createSessionClient() {
 
 export async function createAdminClient() {
   const client = new Client()
-    .setEndpoint(process.env.NEXT_PUBLIC_APPWRITE_ENDPOINT!)
-    .setProject(process.env.NEXT_PUBLIC_APPWRITE_PROJECT!)
-    .setKey(process.env.NEXT_APPWRITE_KEY!);
+    .setEndpoint(requiredEnv("NEXT_PUBLIC_APPWRITE_ENDPOINT"))
+    .setProject(requiredEnv("NEXT_PUBLIC_APPWRITE_PROJECT"))
+    .setKey(requiredEnv("NEXT_APPWRITE_KEY"));
 
   return {
     get account() {

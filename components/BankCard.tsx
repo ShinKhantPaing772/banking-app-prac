@@ -37,10 +37,10 @@ const BankCard = ({
         <div className="bank-card_icon">
           <Image src="/icons/Paypass.svg" width={20} height={20} alt="pay" />
           <Image
-            src="/icons/Visa.svg"
+            src="/icons/visa.svg"
             width={45}
             height={35}
-            alt="master-card"
+            alt="Visa"
             className="ml-5"
           />
         </div>
