@@ -1,6 +1,9 @@
-# Horizon Banking
+# Horizon Banking — Practice Project
 
-Horizon is a full-stack banking dashboard for connecting US bank accounts, viewing balances and transaction activity, and submitting account-to-account transfers through Dwolla.
+Horizon is a full-stack banking practice project for learning how to connect US bank accounts, display balances and transaction activity, and submit account-to-account transfers through Dwolla.
+
+> [!IMPORTANT]
+> This project is for education and portfolio demonstration only. It is not a real bank or a production financial service. Use only sandbox credentials and fictional identity, banking, and payment information.
 
 It uses Appwrite for authentication and application records, Plaid for live bank data, Dwolla for ACH funding sources and transfers, and Sentry for optional error monitoring. The default configuration is intended for Plaid and Dwolla sandbox use.
 

@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Horizon",
-  description: "Horizon is a modern banking platform for everyone",
+  title: "Horizon — Practice Banking App",
+  description:
+    "An educational banking practice project built with Appwrite, Plaid, and Dwolla sandbox integrations.",
   icons: {
     icon: "/icons/logo.svg",
   },
